@@ -1,17 +1,20 @@
 const express = require('express');
+const usersRouter = require('./routes/users.route');
+const newsRouter = require('./routes/news.route');
+const errorHandler = require('./middleware/error-handler.middleware');
+const { connectDB } = require('./config/db');
+
 const app = express();
-const port = 3000;
+
+connectDB().catch(() => {});
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.listen(port, (err) => {
-    if (err) {
-        return console.log('Something bad happened', err);
-    }
-    console.log(`Server is listening on ${port}`);
-});
+app.use('/', usersRouter);
+app.use('/users', usersRouter);
+app.use('/news', newsRouter);
 
-
+app.use(errorHandler);
 
 module.exports = app;
