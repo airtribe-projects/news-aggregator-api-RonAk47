@@ -1,4 +1,5 @@
 const axios = require('axios');
+const crypto = require('crypto');
 const User = require('../models/users.model');
 const config = require('../config');
 const AppError = require('../utils/app-error.util');
@@ -8,6 +9,14 @@ const newsCache = new AsyncInMemoryCache({
     maxEntries: config.newsCacheMaxEntries
 });
 const newsCacheTtlMs = config.newsCacheTtlSeconds * 1000;
+
+// Separate from newsCache: looks up individual articles by id so
+// markArticleAsRead/Favorite can resolve an id to full article details.
+// Kept alive much longer than the query cache.
+const ARTICLE_REGISTRY_TTL_MS = 24 * 60 * 60 * 1000;
+const articleRegistry = new AsyncInMemoryCache({
+    maxEntries: config.newsCacheMaxEntries * 20
+});
 
 const CATEGORY_SET = new Set([
     'business',
@@ -62,11 +71,18 @@ function buildQueryFromPreferences(preferences) {
     };
 }
 
+// NewsAPI gives articles no id of their own, so derive a stable one from url.
+function articleIdFromUrl(url) {
+    return crypto.createHash('sha1').update(String(url || '')).digest('hex');
+}
+
 function normalizeArticle(article) {
+    const url = article.url || '';
     return {
+        id: articleIdFromUrl(url),
         title: article.title || '',
         description: article.description || '',
-        url: article.url || '',
+        url,
         imageUrl: article.urlToImage || '',
         publishedAt: article.publishedAt || null,
         source: article.source && article.source.name ? article.source.name : ''
@@ -115,10 +131,6 @@ async function fetchArticlesFromNewsApi({
     language,
     bypassCache = false
 }) {
-    if (!config.newsApiKey) {
-        throw new AppError('News API key is not configured', 500);
-    }
-
     const cacheKey = buildNewsCacheKey({ language, query });
     if (!bypassCache) {
         const cachedNews = await newsCache.get(cacheKey);
@@ -156,6 +168,13 @@ async function fetchArticlesFromNewsApi({
             normalizeArticle
         );
         await newsCache.set(cacheKey, normalizedArticles, newsCacheTtlMs);
+
+        // Keeps articles markable as read/favorite past the query cache's TTL.
+        await Promise.all(
+            normalizedArticles.map((article) =>
+                articleRegistry.set(article.id, article, ARTICLE_REGISTRY_TTL_MS)
+            )
+        );
 
         return normalizedArticles;
     } catch (err) {
@@ -208,44 +227,52 @@ async function searchNewsByKeyword(userId, keyword) {
     });
 }
 
-async function markArticleAsRead(userId, articleId) {
-    const normalizedArticleId = articleId.trim();
-    const user = await User.findByIdAndUpdate(
-        userId,
-        { $addToSet: { readArticleIds: normalizedArticleId } },
-        { new: true }
-    ).lean();
-
-    if (!user) {
-        throw new AppError('User not found', 404);
+// Only articles already surfaced by GET /news or /news/search/:keyword can
+// be marked read/favorite.
+async function resolveArticleOrFail(articleId) {
+    const article = await articleRegistry.get(articleId.trim());
+    if (!article) {
+        throw new AppError(
+            'Article not found. Fetch it via GET /news or GET /news/search/:keyword first, then mark it as read/favorite.',
+            404
+        );
     }
 
-    return user.readArticleIds || [];
+    return article;
 }
 
-async function markArticleAsFavorite(userId, articleId) {
-    const normalizedArticleId = articleId.trim();
-    const user = await User.findByIdAndUpdate(
-        userId,
-        { $addToSet: { favoriteArticleIds: normalizedArticleId } },
-        { new: true }
-    ).lean();
-
+async function markArticle(userId, articleId, field) {
+    const article = await resolveArticleOrFail(articleId);
+    const user = await User.findById(userId);
     if (!user) {
         throw new AppError('User not found', 404);
     }
 
-    return user.favoriteArticleIds || [];
+    const alreadyMarked = user[field].some((a) => a.id === article.id);
+    if (!alreadyMarked) {
+        user[field].push(article);
+        await user.save();
+    }
+
+    return user[field];
+}
+
+function markArticleAsRead(userId, articleId) {
+    return markArticle(userId, articleId, 'readArticles');
+}
+
+function markArticleAsFavorite(userId, articleId) {
+    return markArticle(userId, articleId, 'favoriteArticles');
 }
 
 async function getReadArticles(userId) {
     const user = await getUserByIdOrFail(userId);
-    return user.readArticleIds || [];
+    return user.readArticles || [];
 }
 
 async function getFavoriteArticles(userId) {
     const user = await getUserByIdOrFail(userId);
-    return user.favoriteArticleIds || [];
+    return user.favoriteArticles || [];
 }
 
 let refreshTimer = null;
@@ -327,6 +354,5 @@ module.exports = {
     getFavoriteArticles,
     startNewsCacheRefresher,
     stopNewsCacheRefresher,
-    refreshCachedNews,
-    __newsCache: newsCache
+    refreshCachedNews
 };

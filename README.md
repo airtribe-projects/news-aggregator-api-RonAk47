@@ -34,19 +34,19 @@ Default port: `4000`. Protected routes need `Authorization: Bearer <token>`.
 | `GET` | `/users/preferences` | Yes | `{ "preferences": string[] }` |
 | `PUT` | `/users/preferences` | Yes | `{ "preferences": string[] }` |
 
-The same user routes are also mounted at `/register`, `/signup`, `/login`, and `/preferences`.
-
 ### News
 
 All news routes require a Bearer token.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/news` | Articles matching the user's preferences |
-| `GET` | `/news/search/:keyword` | Search articles by keyword |
-| `POST` | `/news/:id/read` | Mark an article as read |
-| `POST` | `/news/:id/favorite` | Mark an article as favorite |
-| `GET` | `/news/read` | Read article ids |
-| `GET` | `/news/favorites` | Favorite article ids |
+| `GET` | `/news` | Articles matching the user's preferences, each with an `id` |
+| `GET` | `/news/search/:keyword` | Search articles by keyword, each with an `id` |
+| `POST` | `/news/:id/read` | Mark an article as read (`id` from a prior `/news` or `/news/search` response) |
+| `POST` | `/news/:id/favorite` | Mark an article as favorite (`id` from a prior `/news` or `/news/search` response) |
+| `GET` | `/news/read` | All read articles (full article objects) |
+| `GET` | `/news/favorites` | All favorite articles (full article objects) |
 
 Preferences that match NewsAPI categories (`business`, `technology`, …) or language codes (`en`, `de`, …) are applied as filters; other values are treated as keywords.
+
+An article's `id` is a hash of its `url`, generated when it's returned by `/news` or `/news/search/:keyword`. `POST /news/:id/read` and `/news/:id/favorite` return `404` if `id` doesn't match an article seen recently enough to still be in the server's in-memory article registry — fetch or search for the article again first.

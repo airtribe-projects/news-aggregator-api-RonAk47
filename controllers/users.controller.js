@@ -23,7 +23,10 @@ async function updatePreferences(req, res) {
         req.user.id,
         req.body.preferences
     );
-    return res.status(200).json({ preferences });
+    return res.status(200).json({
+        message: 'Preferences updated successfully',
+        preferences
+    });
 }
 
 module.exports = {

@@ -1,5 +1,5 @@
-// TTL cache backed by a Map. Insertion order is used as a simple FIFO
-// eviction policy when maxEntries is reached.
+// TTL cache backed by a Map. Expired entries are purged before evicting the
+// oldest surviving entry for capacity.
 class AsyncInMemoryCache {
     constructor({ maxEntries = 200 } = {}) {
         this.maxEntries = maxEntries;
@@ -20,13 +20,23 @@ class AsyncInMemoryCache {
         return entry.value;
     }
 
-    // Drop the oldest key (Map iteration order) if this insert would grow
-    // the store past maxEntries.
+    // Re-setting an existing key deletes it first so it moves to the newest
+    // position, otherwise a just-refreshed key could get evicted ahead of an
+    // older, soon-to-expire one.
     async set(key, value, ttlMs) {
-        const ttl = Math.max(0, Number(ttlMs) || 0);
+        const ttl = Number(ttlMs);
+        if (!Number.isFinite(ttl) || ttl <= 0) {
+            throw new Error(
+                `AsyncInMemoryCache.set: ttlMs must be a positive number, got ${ttlMs}`
+            );
+        }
+
         const expiresAt = Date.now() + ttl;
 
-        if (!this.store.has(key) && this.store.size >= this.maxEntries) {
+        this.store.delete(key);
+        this._purgeExpired();
+
+        if (this.store.size >= this.maxEntries) {
             const oldestKey = this.store.keys().next().value;
             if (oldestKey !== undefined) {
                 this.store.delete(oldestKey);
@@ -37,6 +47,15 @@ class AsyncInMemoryCache {
             value,
             expiresAt
         });
+    }
+
+    _purgeExpired() {
+        const now = Date.now();
+        for (const [key, entry] of this.store.entries()) {
+            if (entry.expiresAt <= now) {
+                this.store.delete(key);
+            }
+        }
     }
 
     async keys() {
@@ -52,14 +71,6 @@ class AsyncInMemoryCache {
         }
 
         return keys;
-    }
-
-    async del(key) {
-        this.store.delete(key);
-    }
-
-    async clear() {
-        this.store.clear();
     }
 }
 

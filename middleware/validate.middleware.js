@@ -2,6 +2,8 @@ const AppError = require('../utils/app-error.util');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_SEARCH_KEYWORD_LENGTH = 128;
+const MAX_ARTICLE_ID_LENGTH = 512;
 
 function ensureObjectBody(req) {
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
@@ -106,7 +108,7 @@ function validateSearchKeywordParam(req, res, next) {
             throw new AppError('Search keyword is required', 400);
         }
 
-        if (keyword.trim().length > 128) {
+        if (keyword.trim().length > MAX_SEARCH_KEYWORD_LENGTH) {
             throw new AppError('Search keyword is too long', 400);
         }
 
@@ -124,7 +126,7 @@ function validateArticleIdParam(req, res, next) {
             throw new AppError('Article id is required', 400);
         }
 
-        if (id.trim().length > 512) {
+        if (id.trim().length > MAX_ARTICLE_ID_LENGTH) {
             throw new AppError('Article id is too long', 400);
         }
 

@@ -23,27 +23,19 @@ function signToken(userId) {
     });
 }
 
-// Creates a user and hashes the password. Under TAP, an existing email is
-// deleted first so the assignment suite can re-register the same mock user.
+// Password hashing happens in the model's pre('save') hook, not here.
 async function signup({ name, email, password, preferences = [] }) {
     const normalizedEmail = email.trim().toLowerCase();
 
     const existing = await User.findOne({ email: normalizedEmail }).lean();
     if (existing) {
-        // Assignment tests re-register the same user on every run.
-        if (process.env.TAP) {
-            await User.deleteOne({ email: normalizedEmail });
-        } else {
-            throw new AppError('Email already registered', 400);
-        }
+        throw new AppError('Email already registered', 400);
     }
-
-    const passwordHash = await bcrypt.hash(password, config.bcryptSaltRounds);
 
     const user = await User.create({
         name: name.trim(),
         email: normalizedEmail,
-        password: passwordHash,
+        password,
         preferences: normalizePreferences(preferences)
     });
 
@@ -99,7 +91,5 @@ module.exports = {
     signup,
     login,
     getPreferences,
-    updatePreferences,
-    signToken,
-    toPublicUser
+    updatePreferences
 };

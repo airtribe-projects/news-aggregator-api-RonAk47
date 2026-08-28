@@ -35,7 +35,11 @@ function errorHandler(err, req, res, next) {
     }
 
     if (err.code === 11000) {
-        return res.status(400).json({ message: 'Email already registered' });
+        const field = err.keyValue && Object.keys(err.keyValue)[0];
+        const message = field
+            ? `${field.charAt(0).toUpperCase()}${field.slice(1)} already registered`
+            : 'Duplicate value violates a unique constraint';
+        return res.status(400).json({ message });
     }
 
     if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
