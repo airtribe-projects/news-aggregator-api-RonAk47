@@ -1,0 +1,9 @@
+{
+    "postman.settings.dotenv-detection-notification-visibility": false,
+    "chat.tools.terminal.autoApprove": {
+        "/^cd /Users/ronak/github-classroom/airtribe-projects/news-aggregator-api-RonAk47 && node - <<'NODE'\nrequire\\('dotenv'\\)\\.config\\(\\);\nconst mongoose = require\\('mongoose'\\);\nconst User = require\\('\\./models/users\\.model'\\);\n\n\\(async \\(\\) => \\{\n  await mongoose\\.connect\\(process\\.env\\.MONGO_URI\\);\n  const user = await User\\.findOne\\(\\{ email: 'routecheck_1787718659@example\\.com' \\}\\)\\.select\\('\\+password'\\)\\.lean\\(\\);\n  const isHashed = !!user && typeof user\\.password === 'string' && user\\.password\\.startsWith\\('\\$2'\\);\n  console\\.log\\('USER_FOUND=' \\+ Boolean\\(user\\)\\);\n  console\\.log\\('PASSWORD_HASHED=' \\+ isHashed\\);\n  await mongoose\\.disconnect\\(\\);\n\\}\\)\\(\\);\nNODE$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

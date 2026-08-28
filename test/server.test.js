@@ -1,6 +1,7 @@
 const tap = require('tap');
 const supertest = require('supertest');
 const app = require('../app');
+const User = require('../models/users.model');
 const server = supertest(app);
 
 const mockUser = {
@@ -11,6 +12,12 @@ const mockUser = {
 };
 
 let token = '';
+
+// Removes any leftover mock user so re-running the suite doesn't hit a
+// duplicate-email 400 on signup.
+tap.before(async () => {
+    await User.deleteOne({ email: mockUser.email });
+});
 
 // Auth tests
 
